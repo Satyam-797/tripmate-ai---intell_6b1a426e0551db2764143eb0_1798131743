@@ -12,6 +12,7 @@
     const resumeError = document.getElementById("resume-error");
 
     const emptyState = document.getElementById("empty-state");
+    const loadingState = document.getElementById("loading-state");
     const resultsContainer = document.getElementById("results-container");
     const modeBadge = document.getElementById("mode-badge");
     const currentThreadEl = document.getElementById("current-thread-id");
@@ -74,8 +75,15 @@
         isSubmitting = loading;
         generateBtn.disabled = loading;
         regenerateBtn.disabled = loading;
-        btnLabel.textContent = loading ? "Generating Plan..." : "Generate Trip Plan";
+        btnLabel.textContent = loading ? "Generating Travel Plan..." : "Generate Travel Plan";
         spinner.classList.toggle("hidden", !loading);
+        if (loadingState) {
+            loadingState.classList.toggle("hidden", !loading);
+        }
+        if (loading) {
+            emptyState.classList.add("hidden");
+            resultsContainer.classList.add("hidden");
+        }
     }
 
     function showError(el, message) {
@@ -109,6 +117,7 @@
 
     function renderPlan(data) {
         activeThreadId = data.thread_id;
+        if (loadingState) loadingState.classList.add("hidden");
         emptyState.classList.add("hidden");
         resultsContainer.classList.remove("hidden");
 
@@ -132,6 +141,24 @@
 
         document.getElementById("plan-title").textContent = `Trip Overview: ${data.destination}`;
         document.getElementById("plan-summary").textContent = data.summary || "No summary available.";
+
+        const kpiEl = document.getElementById("trip-kpi-strip");
+        if (kpiEl) {
+            const bInfo = data.budget_breakdown || {};
+            const routeText = data.origin ? `${escapeHtml(data.origin)} → ${escapeHtml(data.destination)}` : escapeHtml(data.destination);
+            const datesText = data.start_date
+                ? `${escapeHtml(data.start_date)}${data.end_date ? ` – ${escapeHtml(data.end_date)}` : ""}`
+                : "Not specified";
+            const budgetText = bInfo.user_budget != null
+                ? `${bInfo.user_budget} ${escapeHtml(bInfo.currency || "USD")}`
+                : "Not specified";
+            kpiEl.innerHTML = `
+                <div class="kpi-card"><div class="kpi-label">Route</div><div class="kpi-val">${routeText}</div></div>
+                <div class="kpi-card"><div class="kpi-label">Travel Dates</div><div class="kpi-val">${datesText}</div></div>
+                <div class="kpi-card"><div class="kpi-label">Travellers</div><div class="kpi-val">${data.travelers || 1} guest(s)</div></div>
+                <div class="kpi-card"><div class="kpi-label">Target Budget</div><div class="kpi-val">${budgetText}</div></div>
+            `;
+        }
 
         // Flights: separate Live API flights from Test/Demo flight offers
         const flightsEl = document.getElementById("flights-list");
@@ -285,17 +312,23 @@
             hotelsEl.innerHTML = externalHotelHtml + html;
         }
 
-        // Itinerary
+        // Itinerary (collapsible day timeline)
         const itineraryEl = document.getElementById("itinerary-list");
+        const toggleDaysBtn = document.getElementById("toggle-days-btn");
         if (!data.itinerary || data.itinerary.length === 0) {
             itineraryEl.innerHTML = `<p class="sub-card-meta">No itinerary generated.</p>`;
+            if (toggleDaysBtn) toggleDaysBtn.classList.add("hidden");
         } else {
+            if (toggleDaysBtn) {
+                toggleDaysBtn.classList.remove("hidden");
+                toggleDaysBtn.textContent = "Collapse All";
+            }
             itineraryEl.innerHTML = data.itinerary.map((day) => `
-                <div class="day-card">
-                    <div class="day-header">
+                <details class="day-card" open>
+                    <summary class="day-header">
                         <strong>Day ${day.day}: ${escapeHtml(day.theme)}</strong>
                         <span class="sub-card-meta">${escapeHtml(day.date || "")}</span>
-                    </div>
+                    </summary>
                     ${(day.activities || []).map((act) => `
                         <div class="activity-row">
                             <span class="activity-time">${escapeHtml(act.time)}</span>
@@ -306,7 +339,7 @@
                             <span class="sub-card-meta">${act.estimated_cost != null ? `${act.estimated_cost} ${escapeHtml(data.budget_breakdown.currency)}` : ""}</span>
                         </div>
                     `).join("")}
-                </div>
+                </details>
             `).join("");
         }
 
@@ -382,6 +415,12 @@
             }
             renderPlan(data);
         } catch (err) {
+            if (loadingState) loadingState.classList.add("hidden");
+            if (!activeThreadId) {
+                emptyState.classList.remove("hidden");
+            } else {
+                resultsContainer.classList.remove("hidden");
+            }
             showError(formError, err.message || "Unexpected error while generating plan.");
         } finally {
             setLoading(false);
@@ -409,6 +448,38 @@
 
     pdfBtn.addEventListener("click", () => {
         window.print();
+    });
+
+    const toggleDaysBtnEl = document.getElementById("toggle-days-btn");
+    if (toggleDaysBtnEl) {
+        toggleDaysBtnEl.addEventListener("click", () => {
+            const cards = document.querySelectorAll("#itinerary-list details.day-card");
+            const anyOpen = Array.from(cards).some((c) => c.open);
+            cards.forEach((c) => { c.open = !anyOpen; });
+            toggleDaysBtnEl.textContent = anyOpen ? "Expand All" : "Collapse All";
+        });
+    }
+
+    document.querySelectorAll("#results-tabs .tab-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            const target = btn.dataset.tab || "all";
+            document.querySelectorAll("#results-tabs .tab-btn").forEach((b) => {
+                const active = b === btn;
+                b.classList.toggle("active", active);
+                b.setAttribute("aria-selected", active ? "true" : "false");
+            });
+
+            const grid = document.getElementById("flights-hotels-grid");
+            document.querySelectorAll("#results-container [data-section]").forEach((sec) => {
+                const match = target === "all" || sec.dataset.section === target;
+                sec.classList.toggle("tab-hidden", !match);
+            });
+            if (grid) {
+                const showGrid = target === "all" || target === "flights" || target === "hotels";
+                grid.classList.toggle("tab-hidden", !showGrid);
+                grid.style.gridTemplateColumns = (target === "flights" || target === "hotels") ? "1fr" : "";
+            }
+        });
     });
 
     resumeBtn.addEventListener("click", async () => {
