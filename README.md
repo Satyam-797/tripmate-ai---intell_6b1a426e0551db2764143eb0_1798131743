@@ -1,3 +1,15 @@
+# TripMate AI
+
+## 🌐 Live Demo
+
+**Try the deployed application here:**
+
+[Launch TripMate AI](https://tripmate-ai-g8d2.onrender.com)
+
+The application is deployed on Render using Docker and connected to Render PostgreSQL.
+
+## Project Overview
+
 # TripMate AI – Intelligent Multi-Agent Travel Planning and Recommendation System
 
 An AI-powered travel planning web application built with FastAPI, LangChain, LangGraph, Groq, Tavily, AviationStack, Duffel, Amadeus, SQLAlchemy, Alembic, and PostgreSQL.
